@@ -84,7 +84,11 @@ func overrideTestHTTPSProxy(t *testing.T, proxyAddr string) {
 	t.Helper()
 	hpfe := func(*http.Request) (*url.URL, error) {
 		return &url.URL{
-			Scheme: "https",
+			// Use "http" so proxyDial dials the proxy over plaintext,
+			// matching the plaintext test proxy servers these tests use.
+			// (The fork's HTTPS forward proxy patch performs a TLS
+			// handshake when the scheme is "https".)
+			Scheme: "http",
 			Host:   proxyAddr,
 		}, nil
 	}

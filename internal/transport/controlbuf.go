@@ -30,6 +30,7 @@ import (
 
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/hpack"
+	"google.golang.org/grpc/internal/envconfig"
 	"google.golang.org/grpc/internal/grpclog"
 	"google.golang.org/grpc/internal/grpcutil"
 	"google.golang.org/grpc/status"
@@ -95,7 +96,8 @@ func (il *itemList) isEmpty() bool {
 // frames we will buffer before preventing new reads from occurring on the
 // transport.  These are control frames sent in response to client requests,
 // such as RST_STREAM due to bad headers or settings acks.
-const maxQueuedTransportResponseFrames = 50
+// Updated to use configurable limit for CVE-2026-157242.
+var maxQueuedTransportResponseFrames = int(envconfig.ControlBufferThrottleLimit)
 
 type cbItem interface {
 	isTransportResponseFrame() bool
@@ -142,7 +144,12 @@ type earlyAbortStream struct {
 	rst            bool
 }
 
-func (*earlyAbortStream) isTransportResponseFrame() bool { return false }
+// isTransportResponseFrame returns true so that earlyAbortStream items are
+// counted against maxQueuedTransportResponseFrames, preventing HTTP/2 Rapid
+// Reset denial-of-service attacks where a client floods stream creation
+// (HEADERS) immediately followed by RST_STREAM.
+// Fix for CVE-2026-157242.
+func (*earlyAbortStream) isTransportResponseFrame() bool { return true }
 
 type dataFrame struct {
 	streamID  uint32
